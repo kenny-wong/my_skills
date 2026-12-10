@@ -1,7 +1,7 @@
 """Claude Code token usage report.
 
   report.py scan                     read the transcripts into the ledger, print what is known
-  report.py build [CONFIG] [--out F] [--force]   write the HTML report (default config: state/config.json)
+  report.py build [CONFIG] [--out F] [--force]   write the HTML report (default config: config.json in the state folder)
   report.py shots FILE [DIR]         screenshots (desktop, phone) and a test of the currency switch
 
 Standard library only. Only `build` goes online, for the ECB rates, and only if the config has no "fx".
@@ -10,9 +10,10 @@ import collections, datetime as dt, glob, json, os, re, shutil, sqlite3, subproc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
-STATE = os.path.join(SKILL, 'state')
 ASSETS = os.path.join(SKILL, 'assets')
-CLAUDE = os.path.expanduser('~/.claude')
+CLAUDE = os.path.normpath(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'))
+# Outside the skill, because a plugin's folder is replaced by every update.
+STATE = os.environ.get('TOKEN_USAGE_STATE') or os.path.join(CLAUDE, 'token-usage-report')
 ROOT = os.path.join(CLAUDE, 'projects')
 CHROME = next((c for c in (os.environ.get('CHROME'), r'C:\Program Files\Google\Chrome\Application\chrome.exe',
                            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -294,7 +295,8 @@ def show(db, files, bad):
     for a, b in db.execute('SELECT a,b FROM gaps'):
         print('Records may be missing', f'before {b}' if a == '0000' else f'from {a} to {b}')
     try:
-        o = jload(os.path.expanduser('~/.claude.json')).get('oauthAccount', {})
+        own = os.environ.get('CLAUDE_CONFIG_DIR')
+        o = jload(os.path.join(own, '.claude.json') if own else os.path.expanduser('~/.claude.json')).get('oauthAccount', {})
         print('Account now:', o.get('organizationType'), '- subscription created', o.get('subscriptionCreatedAt'))
     except OSError:
         pass
@@ -311,9 +313,11 @@ def show(db, files, bad):
     print(f"API prices checked {P['checked']}, plan prices checked {P['plans']['checked']}")
     cfg = os.path.join(STATE, 'config.json')
     if os.path.exists(cfg):
-        print('\nKnown periods (state/config.json):')
+        print(f'\nKnown periods ({cfg}):')
         for p in jload(cfg)['periods']:
             print(f"  {p['plan']}: {p['start']} to {p.get('end') or 'now'}")
+    else:
+        print(f'\nNo periods set up yet: {cfg} does not exist')
 
 
 def shots(page, folder):

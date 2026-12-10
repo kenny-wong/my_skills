@@ -1,23 +1,31 @@
 # my_skills
 
-Skills for Claude Code. Each folder is one skill.
+A Claude Code plugin with my own skills.
 
 | Skill | What it does |
 |---|---|
-| [token-usage-report](token-usage-report/) | Makes an HTML report of your Claude Code token usage, with what the same use would cost at API prices |
+| [token-usage-report](plugins/my-skills/skills/token-usage-report/) | Makes an HTML report of your Claude Code token usage, with what the same use would cost at API prices |
 
 ## Install
 
-Copy a skill's folder into `~/.claude/skills/`, then start a new session:
+In Claude Code:
+
+```
+/plugin install my-skills --marketplace kenny-wong/my_skills
+```
+
+On versions before 2.1.275, do it in two steps in a terminal:
 
 ```bash
-git clone https://github.com/kenny-wong/my_skills.git
-cp -r my_skills/token-usage-report ~/.claude/skills/
+claude plugin marketplace add kenny-wong/my_skills
+claude plugin install my-skills@my-skills
 ```
+
+Start a new session afterwards. To get a newer version later, run `claude plugin marketplace update my-skills` and then `claude plugin update my-skills@my-skills`.
 
 ## token-usage-report
 
-Run it with `/token-usage-report`, or ask "how many tokens have I used this month?".
+Run it with `/my-skills:token-usage-report`, or ask "how many tokens have I used this month?".
 
 The report is one HTML file that works offline. It shows:
 
@@ -31,21 +39,17 @@ It counts from the transcripts on your computer. Those are deleted after 30 days
 
 **Needs:** Python 3.11 or later. Chrome is used only for the screenshot check.
 
-**Set up:** copy `assets/config.example.json` to `state/config.json` and fill in your subscription periods, or let the skill do it with you. To give projects nicer names, copy `assets/projects.example.json` to `state/projects.json`.
-
-You can also run the script yourself:
-
-```bash
-cd ~/.claude/skills/token-usage-report
-python scripts/report.py scan     # count new transcripts and show what is on record
-python scripts/report.py build    # write the report to your Documents folder
-```
+**Set up:** the first time, the skill asks for your subscription periods. You can also copy `assets/config.example.json` to `~/.claude/token-usage-report/config.json` and fill it in yourself. To give projects nicer names, copy `assets/projects.example.json` to `projects.json` in the same folder.
 
 **Good to know**
 
 - Everything stays on your computer. The only thing the script downloads is the European Central Bank's exchange rates.
-- `state/` holds your project names and payments. It is ignored by git: keep it that way.
+- Your records, project names and payments are kept in `~/.claude/token-usage-report/`. Updating or removing the plugin leaves that folder alone, so delete it yourself if you no longer want it.
 - API and plan prices are in `assets/prices.json`, with the date they were checked. The skill checks them again when they get old. The local plan prices are UK ones, with 20% VAT.
 - The API price is an estimate, not a bill. claude.ai chats, cloud sessions and other computers are not counted.
 
 This is a personal project, not an official Anthropic one.
+
+## Licence
+
+[MIT](LICENSE)

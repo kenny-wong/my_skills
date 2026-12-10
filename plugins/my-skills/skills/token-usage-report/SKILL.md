@@ -9,15 +9,14 @@ argument-hint: "[periods, e.g. 'last Max subscription', 'since 1 Dec', 'all']"
 `scripts/report.py` does the counting, pricing, page and checks (Python, standard library only). Your part is the three things it can't know: the subscription periods, today's prices, and what to tell the user.
 
 ```bash
-R="$HOME/.claude/skills/token-usage-report/scripts/report.py"
-python "$R" scan
+python "${CLAUDE_SKILL_DIR}/scripts/report.py" scan
 ```
 
-Files in the skill folder:
+The user's own data is in the state folder, `~/.claude/token-usage-report/` (`state/` below). It is outside the skill so that updating or removing the skill doesn't lose it. `assets/` is in the skill's folder, `${CLAUDE_SKILL_DIR}`.
 
 | File | What it is |
 |---|---|
-| `state/config.json` | the subscription periods, what was paid, notes. `end: null` = still running. Missing on a new install: start from `assets/config.example.json` |
+| `state/config.json` | the subscription periods, what was paid, notes. `end: null` = still running. Missing on a new install: ask for the periods (or find them in the receipts) and start from `assets/config.example.json` |
 | `state/ledger.sqlite` | one row per response (counts, model, folder name, time; no conversation text). Don't delete it: for older months it is the only record left |
 | `assets/prices.json` | API prices per model and plan prices, with the date each was checked |
 | `state/projects.json` | optional: transcript folder name to project name, as in `assets/projects.example.json` |
@@ -41,13 +40,13 @@ Files in the skill folder:
 
 4. **`build`** writes `~/Documents/claude-code-usage-<start>-to-<end>.html`, with today's European Central Bank rates:
    ```bash
-   python "$R" build [config.json] [--out FILE] [--force]
+   python "${CLAUDE_SKILL_DIR}/scripts/report.py" build [config.json] [--out FILE] [--force]
    ```
    It stops rather than guess on a missing price or overlapping periods, and won't replace an existing report without `--force`. Use that when the user asked to update that report.
 
 5. **`shots`** takes a desktop and a phone screenshot and clicks through the currencies:
    ```bash
-   python "$R" shots "<report>" "<scratchpad folder>"
+   python "${CLAUDE_SKILL_DIR}/scripts/report.py" shots "<report>" "<scratchpad folder>"
    ```
    Every currency must say `ok`. Read both pictures, mainly when the number of periods changed.
 

@@ -1,0 +1,12 @@
+{
+  "name": "my-skills",
+  "description": "Skills for Claude Code by kenny-wong",
+  "owner": { "name": "kenny-wong", "url": "https://github.com/kenny-wong" },
+  "plugins": [
+    {
+      "name": "my-skills",
+      "source": "./plugins/my-skills",
+      "description": "Token usage report: how many tokens you have used, per subscription period, day, project and model, and what the same use would cost at API prices"
+    }
+  ]
+}
