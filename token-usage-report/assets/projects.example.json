@@ -1,0 +1,7 @@
+{
+  "about": "Transcript folder name to project name, first match wins, lower case. '=' means the whole name. Folders under a 'projects' folder that match nothing keep their own name; any other folder goes into 'Everything else'.",
+  "rules": [
+    ["projects-my-shop", "My shop"],
+    ["=c--", "Sessions opened at C:\\"]
+  ]
+}

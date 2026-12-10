@@ -1,0 +1,28 @@
+{
+  "checked": "2026-12-10",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "about": "US$ per million tokens: [input, cache write 5 min, cache write 1 hour, cache read, output]. 'over' is the rate for prompts longer than 'tokens' (all input counted). 'fast' multiplies every rate in fast mode.",
+  "us_multiplier": 1.1,
+  "web_search_per_1000": 10,
+  "models": {
+    "claude-opus-5-5": { "name": "Opus 5.5", "rate": [4, 5, 8, 0.2, 20], "fast": 2 },
+    "claude-fable-5-2": { "name": "Fable 5.2", "rate": [8, 10, 16, 0.2, 40], "fast": 2 },
+    "claude-sonnet-5-5": { "name": "Sonnet 5.5", "rate": [2, 2.5, 4, 0.1, 10] },
+    "claude-haiku-5-5": { "name": "Haiku 5.5", "rate": [0.1, 0.125, 0.2, 0.01, 0.5], "over": { "tokens": 100000, "rate": [0.5, 0.625, 1, 0.05, 2.5] } },
+    "claude-sonnet-5": { "name": "Sonnet 5", "rate": [2, 2.5, 4, 0.2, 10] },
+    "claude-sonnet-4-6": { "name": "Sonnet 4.6", "rate": [3, 3.75, 6, 0.3, 15] },
+    "claude-sonnet-4-5": { "name": "Sonnet 4.5", "rate": [3, 3.75, 6, 0.3, 15] },
+    "claude-opus-4-8": { "name": "Opus 4.8", "rate": [5, 6.25, 10, 0.5, 25] },
+    "claude-haiku-4-5": { "name": "Haiku 4.5", "rate": [1, 1.25, 2, 0.1, 5] }
+  },
+  "plans": {
+    "checked": "2026-12-10",
+    "source": "https://claude.com/pricing",
+    "local_currency": "GBP",
+    "about": "Per month. usd is before tax, from the pricing page. net and gross are the UK price before and with 20% VAT, from the user's receipts; null when not known.",
+    "rows": [
+      { "name": "Pro", "allowance": "1x", "usd": 20, "net": 15, "gross": 18 },
+      { "name": "Max", "allowance": "5x Pro", "usd": 100, "net": 75, "gross": 90 }
+    ]
+  }
+}

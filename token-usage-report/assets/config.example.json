@@ -1,0 +1,10 @@
+{
+  "timezone_label": "UK time",
+  "currencies": ["GBP", "HKD", "USD"],
+  "periods": [
+    { "plan": "Pro", "start": "2026-01-01T09:00:00Z", "end": "2026-02-01T09:00:00Z", "paid_with_tax": 18.00, "plan_cost_before_tax": 15.00, "currency": "GBP" },
+    { "plan": "Max", "start": "2026-02-01T09:00:00Z", "end": null, "paid_with_tax": 90.00, "plan_cost_before_tax": 75.00, "currency": "GBP" }
+  ],
+  "plan_note": "Optional sentence shown under the plan comparison.",
+  "notes": ["Optional extra lines for the list at the end of the report."]
+}

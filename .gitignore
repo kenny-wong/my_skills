@@ -1,0 +1,9 @@
+# Personal data each skill keeps on the PC: usage records, payments, logs
+state/
+
+__pycache__/
+*.bak*
+.env*
+.dev.vars*
+.wrangler/
+node_modules/
