@@ -1,6 +1,6 @@
 {
   "name": "my-skills",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Token usage report: how many tokens you have used, per subscription period, day, project and model, and what the same use would cost at API prices",
   "author": { "name": "kenny-wong", "url": "https://github.com/kenny-wong" },
   "homepage": "https://github.com/kenny-wong/my_skills",

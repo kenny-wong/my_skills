@@ -16,24 +16,28 @@ td small{display:block;color:var(--ink2);font-size:12px}.cost{margin-top:10px;pa
 .note{border-left:3px solid var(--axis)}.note p+p{margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 4px;color:var(--ink2);font-size:13px}
 .wrap{overflow-x:auto;margin-top:12px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}th{font-weight:500;color:var(--ink2);font-size:13px;white-space:normal;vertical-align:bottom}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}th{font-weight:500;color:var(--ink2);font-size:13px;white-space:normal;vertical-align:bottom;min-width:112px}th:first-child{min-width:0}
 th:first-child,td:first-child{text-align:left;padding-left:0}tr.total td{font-weight:600}tbody tr:last-child td{border-bottom:0}
 .barcell{width:30%;min-width:180px}.bar{display:flex;gap:2px;height:14px}.bar i{display:block;min-width:1px}.bar i:last-child{border-radius:0 4px 4px 0}
 svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}svg text.strong{fill:var(--ink);font-weight:600}
 .hit{fill:transparent;outline:none}.hit:hover,.hit:focus{fill:var(--shade)}
 #tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 11px;font-size:13px;display:none;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.14)}#tip b{font-weight:600}
-summary{cursor:pointer;margin-top:12px;color:var(--ink2)}ul{margin:8px 0 0;padding-left:20px}li+li{margin-top:6px}
+summary{cursor:pointer;margin-top:12px;color:var(--ink2)}.fold>summary{display:flex;align-items:center;gap:10px;margin:0;color:var(--ink);list-style:none}.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"";flex:none;margin-left:auto;width:8px;height:8px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}.fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.fold>summary:focus-visible{outline:2px solid var(--s1);outline-offset:4px;border-radius:4px}.fold .line{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fold .line b{font-weight:600}.fold[open] .line{white-space:normal}.fold[open] #warnline{display:none}
+#warnbody{margin-top:8px}h3{font-size:15px;font-weight:600;margin:16px 0 2px}#spaid+h3{margin-top:26px}ul{margin:8px 0 0;padding-left:20px}li+li{margin-top:6px}
 @media(max-width:820px){.top{grid-template-columns:1fr}.hero{font-size:44px}main{padding:22px 14px 40px}button{padding:7px 9px;font-size:13px}section{padding:16px}}
 @media print{body{background:#fff}section{break-inside:avoid}}
 </style></head><body><main>
 <h1>Claude Code token usage</h1><p class="sub" id="lead"></p>
 <div class="switch"><span class="sub" id="curlab">Show money in</span><div role="group" aria-labelledby="curlab" id="curs"></div></div>
 <div class="top" id="cards"></div>
-<section class="note" id="warn" hidden></section>
-<section id="spaid"><h2>Your plans compared with API prices</h2><p class="sub">The big figure in each cell is the original price. Conversions are shown under it.</p>
-<div class="wrap"><table id="tpaid"></table></div><p class="sub after" id="plannote"></p></section>
-<section><h2>Plan prices</h2><p class="sub">US prices from <a id="planlink">the official pricing page</a>, checked on <span id="planchecked"></span>. UK prices from your receipts.</p>
-<div class="wrap"><table id="tplans"></table></div></section>
+<section class="note" id="warn" hidden><details class="fold"><summary><span class="line"><b id="warnhead"></b> <span id="warnline"></span></span></summary><div id="warnbody"></div></details></section>
+<section><details class="fold" open><summary><h2>Your plans and prices</h2></summary>
+<div id="spaid"><h3>Your plans compared with API prices</h3><p class="sub">The big figure in each cell is the original price. Conversions are shown under it.</p>
+<div class="wrap"><table id="tpaid"></table></div><p class="sub after" id="plannote"></p></div>
+<h3>Plan prices</h3><p class="sub">US prices from <a id="planlink">the official pricing page</a>, checked on <span id="planchecked"></span>. UK prices from your receipts.</p>
+<div class="wrap"><table id="tplans"></table></div></details></section>
 <section><h2>Total tokens per <span data-bucket></span></h2><p class="sub">All token types, including cache reads</p><div class="legend" data-legend></div><div id="c1"></div></section>
 <section><h2>Output tokens per <span data-bucket></span></h2><p class="sub">Only what Claude wrote</p><div class="legend" data-legend></div><div id="c2"></div>
 <details><summary>Show the chart figures as a table</summary><div class="wrap"><table id="tdays"></table></div></details></section>
@@ -69,9 +73,9 @@ D.currencies.forEach(c=>$('curs').append(el('button',{'data-cur':c},{GBP:'£ Pou
 document.querySelectorAll('[data-bucket]').forEach(e=>e.textContent=D.bucket);
 for(const[a,b]of[['planlink',D.plans.source],['pricelink',D.prices.source]])$(a).href=b;$('planchecked').textContent=long(D.plans.checked);$('pricechecked').textContent=long(D.prices.checked);
 $('plannote').textContent=D.planNote||'';$('spaid').hidden=PS.some(p=>p.net==null||p.paid==null);
-const bad=PS.filter(p=>p.incomplete);if(bad.length){const w=$('warn');w.hidden=false;w.append(el('h2',{},`The ${bad.map(p=>p.label).join(' and ')} ${bad.length>1?'figures are':'figure is'} incomplete`),
-el('p',{},'Claude Code deletes old transcripts (after 30 days by default), so many sessions from this time appear to be gone already. '+bad.map(p=>p.evidence||'').join(' ')),
-el('p',{},"Real use was probably higher, by an amount that can't be recovered from this PC."+(MANY?" Don't compare the periods as like for like.":'')))}
+const bad=PS.filter(p=>p.incomplete);if(bad.length){const a='Claude Code deletes old transcripts (after 30 days by default), so many sessions from this time appear to be gone already. '+bad.map(p=>p.evidence||'').join(' ');
+$('warn').hidden=false;$('warnhead').textContent=`The ${bad.map(p=>p.label).join(' and ')} ${bad.length>1?'figures are':'figure is'} incomplete.`;$('warnline').textContent=a;
+$('warnbody').append(el('p',{},a),el('p',{},"Real use was probably higher, by an amount that can't be recovered from this PC."+(MANY?" Don't compare the periods as like for like.":'')))}
 const costs=[];function card(key,head,bigText,bigClass,sub,cost,p){const s=el('section'),h=el('p',key==null?{class:'sub'}:{});if(key!=null)h.append(el('span',{class:'key k'+key}));h.append(head);const c=el('p',{class:'cost'});costs.push([c,cost,p]);s.append(h,el('p',{class:bigClass},bigText),el('p',{class:'sub'},sub),c);$('cards').append(s)}
 if(MANY)card(null,`${PS.length===2?'Both':'All'} periods, recorded on this PC`,big(AT),'hero',big(AT-over(VS,v=>v[2]))+' without cache reads',AK,ALL);
 PS.forEach((p,i)=>card(i,`${p.plan}, ${p.dates}`,Least(p)+big(T(p.v)),'big',`${full(p.v[4])} responses in ${full(p.sessions)} sessions.`+(p.sub/T(p.v)>=.005?` Subagents used ${Math.round(p.sub/T(p.v)*100)}%.`:''),K(p.v),p));
@@ -115,6 +119,7 @@ open.length&&`The ${open.map(p=>p.label).join(' and ')} period is still running:
 `The API price is an estimate, not a bill. Each response is priced by its own model, cache lifetime and prompt size, using the prices of ${long(D.prices.checked)} for the whole time.${D.fast?' Fast mode responses use fast mode prices.':''}`,
 `Money is converted at the ${D.fx.source} for ${long(D.fx.date)}: US$1 = ${Object.entries(PER).filter(([c])=>c!=='USD').map(([c,r])=>sym(c)+r).join(' = ')}. The rates are fixed in this report and do not update.`,
 MANY&&'A session that ran across two periods counts as a session in each.',...D.notes].filter(Boolean).forEach(t=>$('how').append(el('li',{},t)));
+addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
 document.querySelectorAll('[data-cur]').forEach(b=>b.addEventListener('click',()=>{cur=b.dataset.cur;try{localStorage.setItem(KEY,cur)}catch{}money()}));
 money();
 </script></body></html>
