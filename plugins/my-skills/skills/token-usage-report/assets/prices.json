@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-10",
+  "checked": "2026-12-15",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
   "about": "US$ per million tokens: [input, cache write 5 min, cache write 1 hour, cache read, output]. 'over' is the rate for prompts longer than 'tokens' (all input counted). 'fast' multiplies every rate in fast mode.",
   "us_multiplier": 1.1,
@@ -12,17 +12,20 @@
     "claude-sonnet-5": { "name": "Sonnet 5", "rate": [2, 2.5, 4, 0.2, 10] },
     "claude-sonnet-4-6": { "name": "Sonnet 4.6", "rate": [3, 3.75, 6, 0.3, 15] },
     "claude-sonnet-4-5": { "name": "Sonnet 4.5", "rate": [3, 3.75, 6, 0.3, 15] },
+    "claude-opus-5": { "name": "Opus 5", "rate": [5, 6.25, 10, 0.5, 25], "fast": 2 },
     "claude-opus-4-8": { "name": "Opus 4.8", "rate": [5, 6.25, 10, 0.5, 25] },
     "claude-haiku-4-5": { "name": "Haiku 4.5", "rate": [1, 1.25, 2, 0.1, 5] }
   },
   "plans": {
-    "checked": "2026-12-10",
+    "checked": "2026-12-15",
     "source": "https://claude.com/pricing",
     "local_currency": "GBP",
-    "about": "Per month. usd is before tax, from the pricing page. net and gross are the UK price before and with 20% VAT, from the user's receipts; null when not known.",
+    "about": "Per month. usd is before tax, from the pricing page. net and gross are the UK price before and with 20% VAT, from the user's receipts; null when not known. Team seats are the monthly-billing price ($20 / $100 a seat a month if billed annually).",
     "rows": [
       { "name": "Pro", "allowance": "1x", "usd": 20, "net": 15, "gross": 18 },
-      { "name": "Max", "allowance": "5x Pro", "usd": 100, "net": 75, "gross": 90 }
+      { "name": "Max", "allowance": "5x Pro", "usd": 100, "net": 75, "gross": 90 },
+      { "name": "Team Standard seat", "allowance": "more than Pro", "usd": 25, "net": null, "gross": null },
+      { "name": "Team Premium seat", "allowance": "5x Standard seat", "usd": 125, "net": null, "gross": null }
     ]
   }
 }

@@ -1,6 +1,6 @@
 ---
 name: token-usage-report
-description: Make an HTML report of the user's Claude Code token usage on this PC - total, per day, per project, per model, for each subscription period (Pro, Max) - with what the same use would cost at API prices, the plan prices beside it, and a GBP / HKD / USD switch. Keeps its own ledger of token counts so totals survive the transcript cleanup. Use whenever the user asks how many tokens they have used, for a usage / token / cost report, what their usage would cost on the API, whether Pro or Max is worth it, usage in the last subscription, month or week, or to update or redo the usage report, even without naming the skill.
+description: Make an HTML report of the user's Claude Code token usage on this PC - total, per day, per project, per model, for each subscription period (Pro, Max) - with what the same use would cost at API prices, the plan prices beside it, and a GBP / HKD / USD switch. Keeps its own ledger of token counts so totals survive the transcript cleanup. Also makes a month-by-month page, with a tab for each month and an All tab. Use whenever the user asks how many tokens they have used, for usage month by month or per month, for a usage / token / cost report, what their usage would cost on the API, whether Pro or Max is worth it, usage in the last subscription, month or week, or to update or redo the usage report, even without naming the skill.
 argument-hint: "[periods, e.g. 'last Max subscription', 'since 1 Dec', 'all']"
 ---
 
@@ -19,8 +19,9 @@ The user's own data is in the state folder, `~/.claude/token-usage-report/` (`st
 | `state/config.json` | the subscription periods, what was paid, notes. `end: null` = still running. Missing on a new install: ask for the periods (or find them in the receipts) and start from `assets/config.example.json` |
 | `state/ledger.sqlite` | one row per response (counts, model, folder name, time; no conversation text). Don't delete it: for older months it is the only record left |
 | `assets/prices.json` | API prices per model and plan prices, with the date each was checked |
-| `state/projects.json` | optional: transcript folder name to project name, as in `assets/projects.example.json` |
-| `assets/template.html` | the page |
+| `state/projects.json` | optional: rules from the folder each response ran in (and its git branch) to a project name, as in `assets/projects.example.json` |
+| `assets/template.html` | the page for subscription periods |
+| `assets/months.html` | the month-by-month page |
 
 ## Steps
 
@@ -44,11 +45,17 @@ The user's own data is in the state folder, `~/.claude/token-usage-report/` (`st
    ```
    It stops rather than guess on a missing price or overlapping periods, and won't replace an existing report without `--force`. Use that when the user asked to update that report.
 
-5. **`shots`** takes a desktop and a phone screenshot and clicks through the currencies:
+   **Month by month** ("summarise by month", "usage per month", "a tab for each month"): `months` instead of `build`. It needs no periods or receipts, so skip step 2. It writes `~/Documents/claude-code-usage-by-month-<first>-to-<last>.html`, with an All tab (a month-by-month table, and projects and models with a column per month) and a tab for each calendar month in this PC's local time:
+   ```bash
+   python "${CLAUDE_SKILL_DIR}/scripts/report.py" months [--from YYYY-MM] [--to YYYY-MM] [--out FILE] [--force]
+   ```
+   A month marked INCOMPLETE is a minimum, and the page compares a month with the one before only per day and only when both are complete.
+
+5. **`shots`** takes a desktop and a phone screenshot and clicks through the currencies (on the month page, through every tab in every currency):
    ```bash
    python "${CLAUDE_SKILL_DIR}/scripts/report.py" shots "<report>" "<scratchpad folder>"
    ```
-   Every currency must say `ok`. Read both pictures, mainly when the number of periods changed.
+   Every line must say `ok`. Read both pictures, mainly when the number of periods changed.
 
 6. **Open it** in a visible browser window.
 
@@ -62,10 +69,10 @@ The user's own data is in the state folder, `~/.claude/token-usage-report/` (`st
 
 ## Changing the report
 
-Edit `assets/template.html` for the page and `report.py` for the figures, then run `build` and `shots` again. Period colours are fixed slots in an order checked for colour blindness, so add to the end and don't reorder; 8 periods is the limit. Ranges over 120 days are drawn by week.
+Edit `assets/template.html` (or `assets/months.html`) for the page and `report.py` for the figures, then run `build` (or `months`) and `shots` again. Period colours are fixed slots in an order checked for colour blindness, so add to the end and don't reorder; 8 periods is the limit. Ranges over 120 days are drawn by week.
 
 The report and `state/` hold the user's project names and payments. Keep them on this PC: don't publish, commit or upload them unless the user asks. Anything personal belongs in `state/`, so that the rest of the skill can be shared.
 
 ## Report back
 
-Short: the total with and without cache reads, the API price and plan cost for each period, the biggest project and model, what is incomplete, and the file's full path.
+Short: the total with and without cache reads, the API price and plan cost for each period (each month, for the month page), the biggest project and model, what is incomplete, and the file's full path.

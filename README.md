@@ -35,11 +35,13 @@ The report is one HTML file that works offline. It shows:
 - what the same use would cost at API prices, beside what the plan cost
 - a switch between currencies (GBP, HKD and USD unless you choose others)
 
+Ask for usage month by month to get a second page instead: a tab for each month, and an All tab that compares the months.
+
 It counts from the transcripts on your computer. Those are deleted after 30 days by default, so the skill keeps its own record of the counts. Run it at least that often to keep a full history.
 
 **Needs:** Python 3.11 or later. Chrome is used only for the screenshot check.
 
-**Set up:** the first time, the skill asks for your subscription periods. You can also copy `assets/config.example.json` to `~/.claude/token-usage-report/config.json` and fill it in yourself. To give projects nicer names, copy `assets/projects.example.json` to `projects.json` in the same folder.
+**Set up:** the first time, the skill asks for your subscription periods. You can also copy `assets/config.example.json` to `~/.claude/token-usage-report/config.json` and fill it in yourself. To give projects nicer names, copy `assets/projects.example.json` to `projects.json` in the same folder. Names follow the folder each response ran in, so a session that moves between repos is split between them.
 
 **Good to know**
 

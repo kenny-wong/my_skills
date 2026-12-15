@@ -2,11 +2,12 @@
 
   report.py scan                     read the transcripts into the ledger, print what is known
   report.py build [CONFIG] [--out F] [--force]   write the HTML report (default config: config.json in the state folder)
-  report.py shots FILE [DIR]         screenshots (desktop, phone) and a test of the currency switch
+  report.py months [--from YYYY-MM] [--to YYYY-MM] [--out F] [--force]   a page with one tab per calendar month and an "All" tab
+  report.py shots FILE [DIR]         screenshots (desktop, phone) and a test of the currency switch (and the month tabs)
 
 Standard library only. Only `build` goes online, for the ECB rates, and only if the config has no "fx".
 """
-import collections, datetime as dt, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, urllib.request
+import collections, datetime as dt, glob, json, os, re, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
@@ -43,10 +44,14 @@ def ledger():
     db = sqlite3.connect(os.path.join(STATE, 'ledger.sqlite'))
     db.executescript('''
       CREATE TABLE IF NOT EXISTS r(id TEXT PRIMARY KEY, t TEXT, model TEXT, folder TEXT, session TEXT, sub INT,
-        inp INT, cw INT, cw1h INT, cr INT, out INT, fast INT, us INT, searches INT);
+        inp INT, cw INT, cw1h INT, cr INT, out INT, fast INT, us INT, searches INT, cwd TEXT, branch TEXT);
       CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, size INT, mtime REAL);
       CREATE TABLE IF NOT EXISTS gaps(a TEXT, b TEXT);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);''')
+    if 'cwd' not in [c[1] for c in db.execute('PRAGMA table_info(r)')]:
+        # Ledgers from 1.1 and earlier: add the working folder and git branch, and read every transcript
+        # still on disk again to fill them in. Rows whose transcript is gone keep them empty.
+        db.executescript('ALTER TABLE r ADD cwd TEXT; ALTER TABLE r ADD branch TEXT; DELETE FROM files;')
     return db
 
 
@@ -88,14 +93,16 @@ def scan(db):
                                  g(u.get('cache_creation'), 'ephemeral_1h_input_tokens'),
                                  g(u, 'cache_read_input_tokens'), g(u, 'output_tokens'),
                                  int(u.get('speed') == 'fast'), int(u.get('inference_geo') == 'us'),
-                                 g(u.get('server_tool_use'), 'web_search_requests')))
+                                 g(u.get('server_tool_use'), 'web_search_requests'),
+                                 d.get('cwd') or None, d.get('gitBranch') or None))
         except FileNotFoundError:  # cleaned up while we were reading
             continue
         # A transcript repeats a response once per content block, and resumed sessions copy it: keep one, the fullest.
-        db.executemany('''INSERT INTO r VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+        db.executemany('''INSERT INTO r VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
           t=min(t,excluded.t), sub=min(sub,excluded.sub), inp=max(inp,excluded.inp), cw=max(cw,excluded.cw),
           cw1h=max(cw1h,excluded.cw1h), cr=max(cr,excluded.cr), out=max(out,excluded.out),
-          fast=max(fast,excluded.fast), us=max(us,excluded.us), searches=max(searches,excluded.searches)''', rows)
+          fast=max(fast,excluded.fast), us=max(us,excluded.us), searches=max(searches,excluded.searches),
+          cwd=coalesce(cwd,excluded.cwd), branch=coalesce(branch,excluded.branch)''', rows)
         db.execute('INSERT OR REPLACE INTO files VALUES(?,?,?)', (p, st.st_size, st.st_mtime))
         files += 1
     # Where records may be missing: before the first scan's reach, or between scans further apart than the cleanup.
@@ -110,7 +117,7 @@ def scan(db):
 
 
 def responses(db):
-    cols = 'id t model folder session sub inp cw cw1h cr out fast us searches'.split()
+    cols = 'id t model folder session sub inp cw cw1h cr out fast us searches cwd branch'.split()
     for row in db.execute('SELECT * FROM r'):
         yield dict(zip(cols, row))
 
@@ -151,11 +158,27 @@ def project_names():
     own = os.path.join(STATE, 'projects.json')  # optional: folders are named after themselves without it
     rules = jload(own)['rules'] if os.path.exists(own) else []
 
-    def name(folder):
+    def name(r):
+        # The folder the response ran in, written as Claude Code names transcript folders
+        # (/Users/me/app -> -Users-me-app); the transcript folder when the ledger row has none.
+        path = r.get('cwd') or ''
+        folder = re.sub(r'[^A-Za-z0-9]', '-', path) if path else r['folder']
+        branch = r.get('branch') if r.get('branch') not in (None, 'HEAD') else ''
         low = folder.lower()
         for part, label in rules:
-            if (low == part[1:]) if part.startswith('=') else (part in low):
-                return label
+            exact = part.startswith('=')
+            i = (0 if low == part[1:] else -1) if exact else low.find(part)
+            if i < 0:
+                continue
+            # {rest}: the first folder after the match. The encoding keeps every character's place,
+            # so the real path shows where that folder ends; a row without a path has only the whole rest.
+            after = '' if exact else (path or folder)[i + len(part):].strip('/\\-')
+            rest = re.split(r'[/\\]', after)[0] if path else after
+            ticket = next(iter(re.findall(r'(?<![A-Za-z0-9])([A-Z][A-Z0-9]+-\d+)', after + ' ' + branch)), '')
+            out = label.replace('{rest}', rest).replace('{branch}', branch).replace('{ticket}', ticket).strip()
+            if out:
+                return out
+            # a name that comes out empty (no ticket, no branch) lets the next rule try
         m = re.search(r'-projects-(.+)$', folder, re.I)
         return m[1] if m else None  # None: folded into "Everything else"
     return name
@@ -231,7 +254,7 @@ def build(db, cfgpath, out, force):
         v = [r['inp'], r['cw'], r['cr'], r['out'], 1] + costs(r, P)
         groups = (total, buckets[key(parse(r['t']).astimezone().date())],
                   models.setdefault(P['models'][base(r['model'])]['name'], zero()),
-                  projects.setdefault(name(r['folder']), zero()))
+                  projects.setdefault(name(r), zero()))
         for g in groups:
             g[i] = [x + y for x, y in zip(g[i], v)]
         sessions[i].add(r['session'])
@@ -284,6 +307,105 @@ def build(db, cfgpath, out, force):
     print('Report:', os.path.abspath(out))
 
 
+# ---------- month by month
+
+def months(db, first, last, out, force):
+    P = jload(os.path.join(ASSETS, 'prices.json'))
+    cfgpath = os.path.join(STATE, 'config.json')
+    cfg = jload(cfgpath) if os.path.exists(cfgpath) else {}
+    now = dt.datetime.now(UTC)
+    rows = [r for r in responses(db) if (not first or parse(r['t']).astimezone().strftime('%Y-%m') >= first)
+            and (not last or parse(r['t']).astimezone().strftime('%Y-%m') <= last)]
+    if not rows:
+        sys.exit('No recorded responses in these months.')
+    miss = missing_prices(rows, P)
+    if miss:
+        sys.exit(f'No price for {dict(miss)}: add it to assets/prices.json from the official price list.')
+    name = project_names()
+    zero = lambda: [0] * N
+    add = lambda a, v: [x + y for x, y in zip(a, v)]
+    M, ALL = {}, {'v': zero(), 'sessions': set(), 'sub': 0, 'days': {}, 'models': {}, 'projects': {}, 'months': {}}
+    for r in rows:
+        local = parse(r['t']).astimezone()
+        k, d = local.strftime('%Y-%m'), str(local.date())
+        v = [r['inp'], r['cw'], r['cr'], r['out'], 1] + costs(r, P)
+        model, project = P['models'][base(r['model'])]['name'], name(r)
+        m = M.setdefault(k, {'v': zero(), 'sessions': set(), 'sub': 0, 'days': {}, 'models': {}, 'projects': {}})
+        for g in (m, ALL):
+            g['v'] = add(g['v'], v)
+            g['sessions'].add(r['session'])
+            g['sub'] += sum(v[:4]) * r['sub']
+            g['days'][d] = add(g['days'].get(d, zero()), v)
+            g['models'][model] = add(g['models'].get(model, zero()), v)
+            g['projects'][project] = add(g['projects'].get(project, zero()), v)
+        # the All tab shows each project's and model's tokens in every month
+        for kind, n in (('projects', project), ('models', model)):
+            ALL['months'].setdefault(kind, {}).setdefault(n, {})
+            ALL['months'][kind][n][k] = ALL['months'][kind][n].get(k, 0) + sum(v[:4])
+    gaps = [(parse(a) if a != '0000' else None, parse(b)) for a, b in db.execute('SELECT a,b FROM gaps')]
+
+    def pack(g, a, b):
+        # every day from a to b, so that quiet days show as gaps in the chart
+        days, d = [], a
+        while d <= b:
+            days.append([str(d), g['days'].get(str(d), zero())])
+            d += dt.timedelta(1)
+        grp = lambda groups, keep, rest: [(n, vs[0]) for n, vs in top({n: [v] for n, v in groups.items()}, keep, rest)]
+        return {'v': g['v'], 'sessions': len(g['sessions']), 'sub': g['sub'], 'active': sum(1 for x in g['days'].values() if x[4]),
+                'days': days, 'models': grp(g['models'], 6, 'Other models'), 'projects': grp(g['projects'], 12, 'Everything else')}
+
+    out_months = []
+    for k in sorted(M):
+        y, mo = map(int, k.split('-'))
+        a = dt.date(y, mo, 1)
+        b = (dt.date(y + mo // 12, mo % 12 + 1, 1) - dt.timedelta(1))
+        start = dt.datetime(y, mo, 1).astimezone()
+        end = dt.datetime.combine(b + dt.timedelta(1), dt.time()).astimezone()
+        so_far = end > now
+        end_t = min(end, now)
+        secs = sum(max(0, (min(end_t, y1) - max(start, x1 or start)).total_seconds()) for x1, y1 in gaps)
+        share = secs / max(1, (end_t - start).total_seconds())
+        info = pack(M[k], a, min(b, now.astimezone().date()) if so_far else b)
+        info.update({'key': k, 'label': f'{a:%B %Y}', 'short': f'{a:%b %Y}', 'from': str(a), 'to': str(b),
+                     'soFar': so_far, 'incomplete': share >= .1, 'low': 0 < share < .1})
+        out_months.append(info)
+    a0, b0 = dt.date.fromisoformat(out_months[0]['from']), min(dt.date.fromisoformat(out_months[-1]['to']), now.astimezone().date())
+    allp = pack(ALL, a0, b0)
+    allp['byMonth'] = {kind: {n: ms for n, ms in ALL['months'][kind].items()} for kind in ALL['months']}
+    price_rows = []
+    for m in sorted({base(r['model']) for r in rows}, key=lambda m: -P['models'][m]['rate'][0]):
+        q = P['models'][m]
+        if 'over' in q:
+            price_rows += [[f"{q['name']}, prompts up to {q['over']['tokens']:,} tokens", *q['rate']],
+                           [f"{q['name']}, longer prompts", *q['over']['rate']]]
+        else:
+            price_rows.append([q['name'], *q['rate']])
+    cur = cfg.get('currencies') or ['GBP', 'HKD', 'USD']
+    data = {'made': str(dt.date.today()), 'tz': cfg.get('timezone_label', "this PC's local time"), 'months': out_months, 'all': allp,
+            'fx': cfg.get('fx') or ecb(sorted(set(cur) | {'USD'})), 'currencies': cur, 'cleanup': cleanup_days(),
+            'prices': {'checked': P['checked'], 'source': P['source'], 'rows': price_rows},
+            'fast': any(r['fast'] for r in rows), 'notes': cfg.get('notes', [])}
+    k0, k1 = out_months[0]['key'], out_months[-1]['key']
+    out = out or os.path.join(os.path.expanduser('~/Documents'), f'claude-code-usage-by-month-{k0}-to-{k1}.html')
+    if os.path.exists(out) and not force:
+        sys.exit(f'{out} already exists. Use --force to replace it, or --out for another name.')
+    with open(os.path.join(ASSETS, 'months.html'), encoding='utf-8') as f:
+        html = f.read()
+    html = html.replace('/*DATA*/null', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c'))
+    with open(out, 'w', encoding='utf-8') as f:
+        f.write(html)
+    for m in out_months:
+        v = m['v']
+        print(f"{m['label']:15} {sum(v[:4]):>15,} tokens ({sum(v[:4]) - v[2]:,} without cache reads), {v[4]:,} responses, "
+              f"{m['sessions']} sessions, US${sum(v[5:]):,.2f} at API prices"
+              + (' - INCOMPLETE' if m['incomplete'] else ' - slightly low' if m['low'] else '') + (' - so far' if m['soFar'] else ''))
+    v = allp['v']
+    print(f"{'All':15} {sum(v[:4]):>15,} tokens ({sum(v[:4]) - v[2]:,} without cache reads), US${sum(v[5:]):,.2f} at API prices")
+    fx = data['fx']
+    print(f"Rates {fx['date']}: US$1 = " + ', '.join(f'{v} {c}' for c, v in fx['per_usd'].items() if c != 'USD'))
+    print('Report:', os.path.abspath(out))
+
+
 def show(db, files, bad):
     P = jload(os.path.join(ASSETS, 'prices.json'))
     rows = list(responses(db))
@@ -326,25 +448,54 @@ def shots(page, folder):
     page = os.path.abspath(page)
     folder = os.path.abspath(folder or tempfile.mkdtemp(prefix='usage-report-'))
     os.makedirs(folder, exist_ok=True)
-    url = 'file:///' + page.replace('\\', '/')
-    chrome = [CHROME, '--headless=new', '--user-data-dir=' + os.path.join(folder, 'profile'), '--virtual-time-budget=5000']
-    run = lambda *a: subprocess.run([*chrome, *a], capture_output=True, timeout=120).stdout.decode('utf-8', 'replace')
+    url = 'file:///' + page.replace('\\', '/').lstrip('/')
+    chrome = [CHROME, '--headless=new', '--user-data-dir=' + os.path.join(folder, 'profile'), '--virtual-time-budget=5000',
+              '--no-first-run', '--disable-gpu']
+
+    def run(args, done, log):
+        # Headless Chrome can write its output and then never exit (seen on macOS), so wait for the output, then stop it.
+        with open(log, 'w', encoding='utf-8') as f:
+            p = subprocess.Popen([*chrome, *args], stdout=f, stderr=subprocess.DEVNULL)
+            for _ in range(240):
+                if p.poll() is not None or done():
+                    break
+                time.sleep(.5)
+            time.sleep(.5)
+            p.kill()
+            p.wait()
+
+    def shot(size, out, target):
+        if os.path.exists(out):
+            os.remove(out)
+        size_now = lambda: os.path.getsize(out) if os.path.exists(out) else 0
+        seen = []
+        run(['--window-size=' + size, '--screenshot=' + out, target],
+            lambda: bool(size_now()) and (seen.append(size_now()) or len(seen) > 2 and seen[-1] == seen[-2]), out + '.log')
+        if not size_now():
+            print('FAILED: no screenshot', out)
+
     # Headless Chrome will not go below about 500px wide, so a phone is an iframe.
     phone = os.path.join(folder, 'phone.html')
     with open(phone, 'w', encoding='utf-8') as f:
         f.write(f'<body style="margin:0"><iframe width="390" height="5200" style="border:0" src="{url}"></iframe>')
-    run('--window-size=1200,4800', '--screenshot=' + os.path.join(folder, 'desktop.png'), url)
-    run('--window-size=520,5200', '--screenshot=' + os.path.join(folder, 'phone.png'), 'file:///' + phone.replace('\\', '/'))
+    shot('1200,4800', os.path.join(folder, 'desktop.png'), url)
+    shot('520,5200', os.path.join(folder, 'phone.png'), 'file:///' + phone.replace('\\', '/').lstrip('/'))
     test = os.path.join(folder, 'click.html')
     with open(page, encoding='utf-8') as f:
         html = f.read()
-    js = '''<script>const L=[];document.querySelectorAll('[data-cur]').forEach(b=>{b.click();const t=document.querySelector('#tproj tr.total td:last-child').textContent;
+    if 'function selfTest' in html:  # the month-by-month page tests itself
+        js = "<script>document.body.replaceChildren(el('pre',{id:'r'},selfTest().join(' | ')))</script>"
+    else:
+        js = '''<script>const L=[];document.querySelectorAll('[data-cur]').forEach(b=>{b.click();const t=document.querySelector('#tproj tr.total td:last-child').textContent;
 L.push(b.dataset.cur+' '+t+' '+(t===fmtc(sum(PS.map(p=>K(p.v)))*PER[b.dataset.cur],b.dataset.cur)&&document.querySelectorAll('[aria-pressed=true]').length===1?'ok':'WRONG'))});
 document.body.replaceChildren(el('pre',{id:'r'},L.join(' | ')))</script>'''
     with open(test, 'w', encoding='utf-8') as f:
         f.write(html.replace('</body>', js + '</body>'))
-    m = re.search(r'<pre id="r">(.*?)</pre>', run('--dump-dom', 'file:///' + test.replace('\\', '/')), re.S)
-    print('Currency switch:', m[1] if m else 'FAILED: the page script did not run')
+    log = os.path.join(folder, 'dom.txt')
+    read = lambda: open(log, encoding='utf-8', errors='replace').read() if os.path.exists(log) else ''
+    run(['--dump-dom', 'file:///' + test.replace('\\', '/').lstrip('/')], lambda: '</pre>' in read() or '</html>' in read(), log)
+    m = re.search(r'<pre id="r">(.*?)</pre>', read(), re.S)
+    print('Self-test:', m[1] if m else 'FAILED: the page script did not run')
     print('Look at:', os.path.join(folder, 'desktop.png'), 'and', os.path.join(folder, 'phone.png'))
 
 
@@ -366,6 +517,11 @@ def main():
         db = ledger()
         scan(db)
         build(db, a[0] if a else os.path.join(STATE, 'config.json'), out, force)
+    elif cmd == 'months':
+        opt = lambda k: a[a.index(k) + 1] if k in a else None
+        db = ledger()
+        scan(db)
+        months(db, opt('--from'), opt('--to'), out, force)
     elif cmd == 'shots' and a:
         shots(a[0], a[1] if len(a) > 1 else None)
     else:
